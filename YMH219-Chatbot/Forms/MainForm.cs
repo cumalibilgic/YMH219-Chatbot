@@ -194,7 +194,7 @@ public sealed class MainForm : Form
         var gelen = "";
         _girdi.Clear();
         MesgulGoster(true);
-        DurumYaz("Yanıt bekleniyor…");
+        DurumYaz("Yanıt bekleniyor… Model ilk kez yükleniyorsa bu bir dakikayı bulabilir.");
 
         try
         {
