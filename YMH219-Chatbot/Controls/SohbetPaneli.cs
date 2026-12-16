@@ -12,7 +12,8 @@ public sealed class SohbetPaneli : FlowLayoutPanel
         AutoScroll = true;
         DoubleBuffered = true;
         BackColor = Tema.SohbetArkaPlan;
-        Padding = new Padding(18, 14, 18, 14);
+        // Dikey iç boşluk kaydırma aralığına katılmadığı için boşluk balonların Margin değeriyle verilir.
+        Padding = new Padding(18, 0, 18, 0);
     }
 
     private int SatirGenisligi =>
@@ -20,7 +21,7 @@ public sealed class SohbetPaneli : FlowLayoutPanel
 
     public MesajBalonu Ekle(MesajRolu rol, string metin)
     {
-        var balon = new MesajBalonu(rol, metin) { Font = Font, Margin = new Padding(0, 0, 0, 10) };
+        var balon = new MesajBalonu(rol, metin) { Font = Font, Margin = new Padding(0, 10, 0, 6) };
         Controls.Add(balon);
         balon.GenisligeUydur(SatirGenisligi);
         ScrollControlIntoView(balon);
@@ -48,7 +49,11 @@ public sealed class SohbetPaneli : FlowLayoutPanel
         ResumeLayout();
     }
 
-    private void AltaKaydir() => AutoScrollPosition = new Point(0, DisplayRectangle.Height);
+    private void AltaKaydir()
+    {
+        PerformLayout(); // kaydırma aralığı balonun yeni boyutuna göre güncellensin
+        AutoScrollPosition = new Point(0, DisplayRectangle.Height);
+    }
 
     protected override void OnSizeChanged(EventArgs e)
     {
