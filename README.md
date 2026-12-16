@@ -54,12 +54,13 @@ Testler için: `dotnet test`
 |---|---|
 | ![Sohbet](docs/ekran1-sohbet.png) | ![Hata](docs/ekran2-hata.png) |
 
-Soldaki görüntü, Ollama'nın API biçimini taklit eden yerel bir deneme sunucusuyla alınmıştır. Yanıtlar gerçek bir modele ait değildir; ikinci istekte önceki mesajların da gönderildiğini gösterir.
+Soldaki sohbet `gemma3:4b` modeliyle alınmıştır; bot, ilk mesajda söylenen adı ve konuyu son soruda hatırlar.
 
 ## Bilinen Sınırlamalar
 - Modele en fazla son 20 mesaj gönderilir; daha eskiler ekranda kalır ama bot onları hatırlamaz.
 - Yanıtlardaki Markdown biçimlendirmesi işlenmez, düz metin olarak gösterilir.
 - Servis adresi sabittir: `http://localhost:11434`.
+- İlk yanıt, model belleğe yüklendiği için bir dakikayı bulabilir; sonrakiler daha hızlıdır.
 - Yanıt hızı ve kalitesi seçilen modele ve bilgisayarın donanımına bağlıdır.
 - Uygulama eğitim amaçlıdır; model yanlış bilgi üretebilir.
 
