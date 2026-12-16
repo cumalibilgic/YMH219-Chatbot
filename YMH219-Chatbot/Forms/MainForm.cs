@@ -1,11 +1,230 @@
+using Chatbot.Controls;
+using Chatbot.Models;
+using Chatbot.Services;
+
 namespace Chatbot.Forms;
 
+/// <summary>Ana pencere. Yalnızca arayüzle ilgilenir; sohbet mantığı <see cref="ChatServisi"/> içindedir.</summary>
 public sealed class MainForm : Form
 {
+    private readonly ChatServisi _servis = new(new OllamaIstemcisi());
+    private CancellationTokenSource? _iptal;
+
+    private readonly ComboBox _modelCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
+    private readonly Button _yenileBtn = new() { Text = "Modelleri yenile" };
+    private readonly SohbetPaneli _sohbet = new() { Dock = DockStyle.Fill };
+    private readonly TextBox _girdi = new()
+    {
+        Multiline = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical,
+        PlaceholderText = "Mesajınızı yazın…", AccessibleName = "Mesaj"
+    };
+    private readonly Button _gonderBtn = new() { Text = "Gönder", Dock = DockStyle.Fill };
+    private readonly Label _durum = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+
     public MainForm()
     {
+        SuspendLayout();
+        AutoScaleDimensions = new SizeF(96, 96);
+        AutoScaleMode = AutoScaleMode.Dpi;
         Text = "YMH219 Sohbet Botu";
+        Font = new Font("Segoe UI", 10f);
+        ForeColor = Tema.Yazi;
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(1000, 660);
+        MinimumSize = new Size(760, 520);
+
+        Controls.Add(SohbetAlaniniKur());
+        Controls.Add(YanPaneliKur());
+        ResumeLayout();
+
+        _gonderBtn.Click += async (_, _) => await GonderVeyaDurdurAsync();
+        _yenileBtn.Click += async (_, _) => await ModelleriYukleAsync();
+        _girdi.KeyDown += GirdiTusuBasildi;
+        Shown += async (_, _) =>
+        {
+            _girdi.Focus();
+            await ModelleriYukleAsync();
+        };
+        FormClosing += (_, _) => _iptal?.Cancel();
+        FormClosed += (_, _) => _servis.Dispose();
+    }
+
+    private Control YanPaneliKur()
+    {
+        var panel = new TableLayoutPanel
+        {
+            Dock = DockStyle.Left, Width = 240, Padding = new Padding(16), BackColor = Tema.YanPanel, ColumnCount = 1
+        };
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        panel.Controls.Add(Etiket("Model"));
+        panel.Controls.Add(_modelCombo);
+        panel.Controls.Add(YanButon(_yenileBtn));
+        panel.Controls.Add(new Label()); // kalan boşluğu doldurur
+        return panel;
+    }
+
+    private Control SohbetAlaniniKur()
+    {
+        var alan = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, BackColor = Color.White };
+        alan.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        alan.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        alan.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));
+        alan.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+
+        var giris = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Padding = new Padding(14, 10, 14, 4) };
+        giris.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        giris.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
+        giris.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        _gonderBtn.FlatStyle = FlatStyle.Flat;
+        _gonderBtn.FlatAppearance.BorderSize = 0;
+        _gonderBtn.BackColor = Tema.Vurgu;
+        _gonderBtn.ForeColor = Color.White;
+        giris.Controls.Add(_girdi, 0, 0);
+        giris.Controls.Add(_gonderBtn, 1, 0);
+
+        _sohbet.Margin = Padding.Empty;
+        _durum.Padding = new Padding(14, 0, 14, 4);
+        alan.Controls.Add(_sohbet, 0, 0);
+        alan.Controls.Add(giris, 0, 1);
+        alan.Controls.Add(_durum, 0, 2);
+        return alan;
+    }
+
+    private static Label Etiket(string metin) =>
+        new() { Text = metin, AutoSize = true, ForeColor = Tema.SolukYazi, Margin = new Padding(0, 8, 0, 2) };
+
+    private static Button YanButon(Button buton)
+    {
+        buton.Dock = DockStyle.Top;
+        buton.Height = 34;
+        buton.FlatStyle = FlatStyle.Flat;
+        buton.FlatAppearance.BorderColor = Tema.Cizgi;
+        buton.BackColor = Color.White;
+        buton.Margin = new Padding(3, 4, 3, 4);
+        return buton;
+    }
+
+    private async void GirdiTusuBasildi(object? sender, KeyEventArgs e)
+    {
+        // Enter gönderir, Shift+Enter alt satıra geçer.
+        if (e.KeyCode != Keys.Enter || e.Shift)
+            return;
+        e.SuppressKeyPress = true;
+        if (!_servis.Mesgul)
+            await GonderVeyaDurdurAsync();
+    }
+
+    private async Task ModelleriYukleAsync()
+    {
+        _yenileBtn.Enabled = false;
+        DurumYaz("Modeller alınıyor…");
+        try
+        {
+            var modeller = await _servis.ModelleriGetirAsync();
+            var onceki = _modelCombo.SelectedItem as string;
+            _modelCombo.Items.Clear();
+            _modelCombo.Items.AddRange(modeller.ToArray<object>());
+
+            if (modeller.Count == 0)
+            {
+                DurumYaz("Kurulu model yok. Terminalde \"ollama pull gemma3:4b\" komutunu çalıştırıp listeyi yenileyin.", hata: true);
+                return;
+            }
+            _modelCombo.SelectedItem = onceki;
+            if (_modelCombo.SelectedIndex < 0)
+                _modelCombo.SelectedIndex = 0;
+            DurumYaz("Hazır. Enter ile gönderin, Shift+Enter ile alt satıra geçin.");
+        }
+        catch (ChatHatasi hata)
+        {
+            DurumYaz(hata.Message, hata: true);
+        }
+        finally
+        {
+            _yenileBtn.Enabled = true;
+        }
+    }
+
+    private async Task GonderVeyaDurdurAsync()
+    {
+        if (_servis.Mesgul)
+        {
+            _iptal?.Cancel();
+            return;
+        }
+
+        var metin = _girdi.Text.Trim();
+        if (metin.Length == 0)
+        {
+            DurumYaz("Lütfen bir mesaj yazın.", hata: true);
+            return;
+        }
+
+        _servis.Model = _modelCombo.SelectedItem as string ?? "";
+        using var iptal = _iptal = new CancellationTokenSource();
+        var soruBalonu = _sohbet.Ekle(MesajRolu.Kullanici, metin);
+        var yanitBalonu = _sohbet.Ekle(MesajRolu.Asistan, "…");
+        var gelen = "";
+        _girdi.Clear();
+        MesgulGoster(true);
+        DurumYaz("Yanıt bekleniyor…");
+
+        try
+        {
+            var yanit = await _servis.GonderAsync(metin, parca =>
+            {
+                gelen += parca;
+                _sohbet.MetniGuncelle(yanitBalonu, gelen);
+            }, iptal.Token);
+
+            if (IsDisposed)
+                return;
+            if (yanit is null)
+            {
+                GeriAl();
+                DurumYaz("İstek durduruldu.");
+            }
+            else
+            {
+                _sohbet.MetniGuncelle(yanitBalonu, yanit.Icerik);
+                DurumYaz(iptal.IsCancellationRequested ? "Yanıt durduruldu." : "Yanıt tamamlandı.");
+            }
+        }
+        catch (ChatHatasi hata)
+        {
+            GeriAl();
+            DurumYaz(hata.Message, hata: true);
+        }
+        finally
+        {
+            _iptal = null;
+            if (!IsDisposed)
+                MesgulGoster(false);
+        }
+
+        // Yanıtsız kalan mesajı ekrandan kaldırır, kullanıcı yeniden yazmasın diye kutuya geri koyar.
+        void GeriAl()
+        {
+            _sohbet.Kaldir(yanitBalonu);
+            _sohbet.Kaldir(soruBalonu);
+            if (_girdi.TextLength == 0)
+                _girdi.Text = metin;
+        }
+    }
+
+    private void MesgulGoster(bool mesgul)
+    {
+        _gonderBtn.Text = mesgul ? "Durdur" : "Gönder";
+        _gonderBtn.BackColor = mesgul ? Tema.Hata : Tema.Vurgu;
+        _modelCombo.Enabled = !mesgul;
+        _yenileBtn.Enabled = !mesgul;
+        if (!mesgul)
+            _girdi.Focus();
+    }
+
+    private void DurumYaz(string metin, bool hata = false)
+    {
+        _durum.Text = metin;
+        _durum.ForeColor = hata ? Tema.Hata : Tema.SolukYazi;
     }
 }
