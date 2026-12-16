@@ -1,0 +1,19 @@
+# Derleme çıktıları
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+TestResults/
+
+# Visual Studio / editör dosyaları
+.vs/
+.vscode/
+*.user
+*.suo
+
+# Gizli bilgiler ve kişisel ayarlar (API anahtarı vb. repoya girmemeli)
+.env
+*.secret.json
+
+# Kullanıcının kaydettiği sohbetler
+*.sohbet.json
