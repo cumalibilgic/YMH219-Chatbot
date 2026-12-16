@@ -11,6 +11,7 @@ public sealed class MainForm : Form
     private CancellationTokenSource? _iptal;
 
     private readonly ComboBox _modelCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
+    private readonly ComboBox _rolCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
     private readonly Button _yenileBtn = new() { Text = "Modelleri yenile" };
     private readonly SohbetPaneli _sohbet = new() { Dock = DockStyle.Fill };
     private readonly TextBox _girdi = new()
@@ -37,6 +38,9 @@ public sealed class MainForm : Form
         Controls.Add(YanPaneliKur());
         ResumeLayout();
 
+        _rolCombo.Items.AddRange(BotRolu.Hepsi.ToArray<object>());
+        _rolCombo.SelectedIndex = 0;
+
         _gonderBtn.Click += async (_, _) => await GonderVeyaDurdurAsync();
         _yenileBtn.Click += async (_, _) => await ModelleriYukleAsync();
         _girdi.KeyDown += GirdiTusuBasildi;
@@ -59,6 +63,8 @@ public sealed class MainForm : Form
         panel.Controls.Add(Etiket("Model"));
         panel.Controls.Add(_modelCombo);
         panel.Controls.Add(YanButon(_yenileBtn));
+        panel.Controls.Add(Etiket("Botun rolü"));
+        panel.Controls.Add(_rolCombo);
         panel.Controls.Add(new Label()); // kalan boşluğu doldurur
         return panel;
     }
@@ -161,6 +167,7 @@ public sealed class MainForm : Form
         }
 
         _servis.Model = _modelCombo.SelectedItem as string ?? "";
+        _servis.SistemTalimati = (_rolCombo.SelectedItem as BotRolu)?.Talimat ?? "";
         using var iptal = _iptal = new CancellationTokenSource();
         var soruBalonu = _sohbet.Ekle(MesajRolu.Kullanici, metin);
         var yanitBalonu = _sohbet.Ekle(MesajRolu.Asistan, "…");
@@ -217,6 +224,7 @@ public sealed class MainForm : Form
         _gonderBtn.Text = mesgul ? "Durdur" : "Gönder";
         _gonderBtn.BackColor = mesgul ? Tema.Hata : Tema.Vurgu;
         _modelCombo.Enabled = !mesgul;
+        _rolCombo.Enabled = !mesgul;
         _yenileBtn.Enabled = !mesgul;
         if (!mesgul)
             _girdi.Focus();
