@@ -58,7 +58,7 @@ public sealed class ChatServisi : IDisposable
             if (string.IsNullOrWhiteSpace(yanit.ToString()))
                 throw new ChatHatasi("Model boş bir yanıt döndürdü. Lütfen tekrar deneyin.");
         }
-        catch (OperationCanceledException) when (iptal.IsCancellationRequested)
+        catch (Exception) when (iptal.IsCancellationRequested)
         {
             if (string.IsNullOrWhiteSpace(yanit.ToString()))
             {
