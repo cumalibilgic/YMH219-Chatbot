@@ -7,12 +7,15 @@ namespace Chatbot.Forms;
 /// <summary>Ana pencere. Yalnızca arayüzle ilgilenir; sohbet mantığı <see cref="ChatServisi"/> içindedir.</summary>
 public sealed class MainForm : Form
 {
+    private const string TemizleKomutu = "/temizle";
+
     private readonly ChatServisi _servis = new(new OllamaIstemcisi());
     private CancellationTokenSource? _iptal;
 
     private readonly ComboBox _modelCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
     private readonly ComboBox _rolCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
     private readonly Button _yenileBtn = new() { Text = "Modelleri yenile" };
+    private readonly Button _temizleBtn = new() { Text = "Geçmişi temizle" };
     private readonly SohbetPaneli _sohbet = new() { Dock = DockStyle.Fill };
     private readonly TextBox _girdi = new()
     {
@@ -43,6 +46,7 @@ public sealed class MainForm : Form
 
         _gonderBtn.Click += async (_, _) => await GonderVeyaDurdurAsync();
         _yenileBtn.Click += async (_, _) => await ModelleriYukleAsync();
+        _temizleBtn.Click += (_, _) => GecmisiTemizle(onaySor: true);
         _girdi.KeyDown += GirdiTusuBasildi;
         Shown += async (_, _) =>
         {
@@ -65,6 +69,8 @@ public sealed class MainForm : Form
         panel.Controls.Add(YanButon(_yenileBtn));
         panel.Controls.Add(Etiket("Botun rolü"));
         panel.Controls.Add(_rolCombo);
+        panel.Controls.Add(Etiket("Sohbet"));
+        panel.Controls.Add(YanButon(_temizleBtn));
         panel.Controls.Add(new Label()); // kalan boşluğu doldurur
         return panel;
     }
@@ -166,6 +172,13 @@ public sealed class MainForm : Form
             return;
         }
 
+        if (metin.Equals(TemizleKomutu, StringComparison.OrdinalIgnoreCase))
+        {
+            _girdi.Clear();
+            GecmisiTemizle(onaySor: false);
+            return;
+        }
+
         _servis.Model = _modelCombo.SelectedItem as string ?? "";
         _servis.SistemTalimati = (_rolCombo.SelectedItem as BotRolu)?.Talimat ?? "";
         using var iptal = _iptal = new CancellationTokenSource();
@@ -219,12 +232,29 @@ public sealed class MainForm : Form
         }
     }
 
+    private void GecmisiTemizle(bool onaySor)
+    {
+        if (_servis.Gecmis.Count == 0)
+        {
+            DurumYaz("Temizlenecek mesaj yok.");
+            return;
+        }
+        if (onaySor && MessageBox.Show(this, "Konuşmadaki tüm mesajlar silinsin mi?", "Geçmişi temizle",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            return;
+
+        _servis.GecmisiTemizle();
+        _sohbet.Temizle();
+        DurumYaz("Geçmiş temizlendi. Bot önceki mesajları artık hatırlamıyor.");
+    }
+
     private void MesgulGoster(bool mesgul)
     {
         _gonderBtn.Text = mesgul ? "Durdur" : "Gönder";
         _gonderBtn.BackColor = mesgul ? Tema.Hata : Tema.Vurgu;
         _modelCombo.Enabled = !mesgul;
         _rolCombo.Enabled = !mesgul;
+        _temizleBtn.Enabled = !mesgul;
         _yenileBtn.Enabled = !mesgul;
         if (!mesgul)
             _girdi.Focus();
