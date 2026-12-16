@@ -8,6 +8,7 @@ namespace Chatbot.Forms;
 public sealed class MainForm : Form
 {
     private const string TemizleKomutu = "/temizle";
+    private const string DosyaFiltresi = "Sohbet dosyası (*.sohbet.json)|*.sohbet.json|JSON (*.json)|*.json";
 
     private readonly ChatServisi _servis = new(new OllamaIstemcisi());
     private CancellationTokenSource? _iptal;
@@ -15,6 +16,8 @@ public sealed class MainForm : Form
     private readonly ComboBox _modelCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
     private readonly ComboBox _rolCombo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
     private readonly Button _yenileBtn = new() { Text = "Modelleri yenile" };
+    private readonly Button _kaydetBtn = new() { Text = "Sohbeti kaydet…" };
+    private readonly Button _acBtn = new() { Text = "Kayıtlı sohbeti aç…" };
     private readonly Button _temizleBtn = new() { Text = "Geçmişi temizle" };
     private readonly SohbetPaneli _sohbet = new() { Dock = DockStyle.Fill };
     private readonly TextBox _girdi = new()
@@ -46,6 +49,8 @@ public sealed class MainForm : Form
 
         _gonderBtn.Click += async (_, _) => await GonderVeyaDurdurAsync();
         _yenileBtn.Click += async (_, _) => await ModelleriYukleAsync();
+        _kaydetBtn.Click += async (_, _) => await KaydetAsync();
+        _acBtn.Click += async (_, _) => await AcAsync();
         _temizleBtn.Click += (_, _) => GecmisiTemizle(onaySor: true);
         _girdi.KeyDown += GirdiTusuBasildi;
         Shown += async (_, _) =>
@@ -70,6 +75,8 @@ public sealed class MainForm : Form
         panel.Controls.Add(Etiket("Botun rolü"));
         panel.Controls.Add(_rolCombo);
         panel.Controls.Add(Etiket("Sohbet"));
+        panel.Controls.Add(YanButon(_kaydetBtn));
+        panel.Controls.Add(YanButon(_acBtn));
         panel.Controls.Add(YanButon(_temizleBtn));
         panel.Controls.Add(new Label()); // kalan boşluğu doldurur
         return panel;
@@ -248,6 +255,52 @@ public sealed class MainForm : Form
         DurumYaz("Geçmiş temizlendi. Bot önceki mesajları artık hatırlamıyor.");
     }
 
+    private async Task KaydetAsync()
+    {
+        if (_servis.Gecmis.Count == 0)
+        {
+            DurumYaz("Kaydedilecek mesaj yok.");
+            return;
+        }
+
+        using var pencere = new SaveFileDialog
+        {
+            Filter = DosyaFiltresi, FileName = $"sohbet-{DateTime.Now:yyyy-MM-dd-HHmm}.sohbet.json"
+        };
+        if (pencere.ShowDialog(this) != DialogResult.OK)
+            return;
+
+        try
+        {
+            await SohbetDeposu.KaydetAsync(pencere.FileName, _servis.Gecmis);
+            DurumYaz($"Sohbet kaydedildi: {Path.GetFileName(pencere.FileName)}");
+        }
+        catch (ChatHatasi hata)
+        {
+            DurumYaz(hata.Message, hata: true);
+        }
+    }
+
+    private async Task AcAsync()
+    {
+        using var pencere = new OpenFileDialog { Filter = DosyaFiltresi };
+        if (pencere.ShowDialog(this) != DialogResult.OK)
+            return;
+
+        try
+        {
+            _servis.GecmisiYukle(await SohbetDeposu.OkuAsync(pencere.FileName));
+            _sohbet.Temizle();
+            foreach (var mesaj in _servis.Gecmis)
+                _sohbet.Ekle(mesaj.Rol, mesaj.Icerik);
+            DurumYaz($"{_servis.Gecmis.Count} mesaj yüklendi. Kaldığınız yerden devam edebilirsiniz.");
+        }
+        catch (ChatHatasi hata)
+        {
+            DurumYaz(hata.Message, hata: true);
+        }
+    }
+
     private void MesgulGoster(bool mesgul)
     {
         _gonderBtn.Text = mesgul ? "Durdur" : "Gönder";
@@ -255,6 +308,8 @@ public sealed class MainForm : Form
         _modelCombo.Enabled = !mesgul;
         _rolCombo.Enabled = !mesgul;
         _temizleBtn.Enabled = !mesgul;
+        _kaydetBtn.Enabled = !mesgul;
+        _acBtn.Enabled = !mesgul;
         _yenileBtn.Enabled = !mesgul;
         if (!mesgul)
             _girdi.Focus();
